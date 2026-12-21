@@ -19,14 +19,17 @@ MONO = "'Plex',ui-monospace,'SF Mono',Menlo,Consolas,monospace"
 
 # (name, what · stack, status)
 PROJECTS = [
-    ("tethos.ca", "org platform, solo-built · Next.js · Supabase · FastAPI", "canadian npo"),
+    ("tethos island", "cozy multiplayer island game, solo · three.js · colyseus", "building"),
+    ("wren", "run a whole nonprofit from one place · next.js · postgres", "my startup"),
+    ("among us irl", "real-life among us on conference badges · c++ · esp32", "1st hack the north"),
+    ("tethos.ca", "org platform for 100+ devs, solo · next.js · supabase", "canadian npo"),
     ("tsi brain", "rag engine with cited answers · pgvector · fastapi", "private"),
-    ("bumbot", "auto-applies to jobs for you · Playwright · llm", "working"),
-    ("biopilot", "drone footage to crop-health maps · deck.gl", "2nd telus hackathon"),
+    ("davidliu.work", "site + a floating head that talks like me · three.js", "live"),
+    ("tethotchi", "pet keychain shaped like a tiny crt tv · nrf52 · zephyr", "tethos merch"),
+    ("biopilot", "drone footage to crop-health maps · yolov8 · deck.gl", "2nd telus ai"),
+    ("bumbot", "auto-applies to jobs for you · playwright · llm", "working"),
+    ("kunlun", "clothing brand built on chinese myth · next.js · stripe", "pre-launch"),
     ("snake-and-commits", "contribution graph as a game of snake · svg", "open source"),
-    ("kunlun", "chinese-myth fashion brand · Next.js", "in progress"),
-    ("deja-view", "pinterest board to 3d room objects · three.js", "hackathon"),
-    ("clawdash", "mission control for a 24/7 ai agent · Next.js", "inactive"),
 ]
 
 # banner palette (build_banner.py THEMES) so the card reads as the same machine
@@ -41,7 +44,7 @@ W = 960
 BAR = 40
 FS = 13.5
 ROW = 26
-X_NAME, X_WHAT, X_STACK, X_TAG = 36, 220, 540, W - 36
+X_NAME, X_WHAT, X_STACK, X_TAG = 36, 220, 570, W - 36
 
 
 def esc(s):
