@@ -163,10 +163,11 @@ def build(theme_name):
             f'<g class="stm" style="animation-name:stm{i}" transform="translate({x:.1f},{y:.1f})">'
             f'<g class="stm" style="animation-name:stg{i}" transform="{sag_fmt(g)}">'
             f'<g class="stm" style="animation-name:sts{i}">'
+            # body and logo roll as one piece: the body's logo-shaped gaps must turn with the logo
+            f'<g class="stm" style="animation-name:str{i}" transform="rotate({a:.1f})">'
             f'{sprite(b["body"], "stb")}'
-            f'<g class="stm" style="animation-name:str{i}" transform="rotate({a:.1f})" fill="{logo_ink(BRAND[name], theme_name)}">'
-            f'{sprite(b["logo"], "stl")}</g>'
-            f'</g></g></g>')
+            f'<g fill="{logo_ink(BRAND[name], theme_name)}">{sprite(b["logo"], "stl")}</g>'
+            f'</g></g></g></g>')
         # name tag over the settled ball; fades in left to right once the pile is still
         label = D["labels"][name]
         lw = len(label) * 0.6 * 11 + 10
