@@ -147,27 +147,19 @@ def build(theme_name):
                              lambda px, py: f"translate({num(px)}px,{num(py)}px)", FALL))
         css.append(keyframes(f"str{i}", with_hold(b["rot"]), lambda deg: f"rotate({num(deg, 0)}deg)"))
         # jelly: squash along the impact axis, volume roughly kept; flat through the hold
-        sq = b["squash"]
-        sq = ([p for p in sq if p[0] < SETTLE - 1] + [[SETTLE - 1, 0, sq[0][2]], [SETTLE, 0, sq[0][2]]]
-              + [p for p in sq if p[0] > SETTLE])
+        # jelly only while moving: the wobble ends the moment this ball comes to rest
+        rest = b["rest"]
+        sq = [p for p in b["squash"] if p[0] < rest] + [[rest, 0, 0], [SETTLE, 0, 0]] + \
+             [p for p in b["squash"] if p[0] > SETTLE]
         css.append(keyframes(f"sts{i}", sq, squash_matrix))
-        # resting sag under the balls above, pivoting on the contact at the bottom;
-        # it springs back (stretch, then settle) when the trapdoor drops the pile
-        g, R = b["sag"], D["r_px"]
-        S0 = SETTLE - 1
-        sag = [(0, 0), (S0 - 30, 0), (S0, g), (S0 + 1, g), (S0 + 4, -0.4 * g), (S0 + 7, 0.15 * g),
-               (S0 + 11, 0), (END - 1, 0)]
-        sag_fmt = lambda a: f"matrix({num(1 + 0.6 * a, 3)},0,0,{num(1 - a, 3)},0,{num(R * a)})"
-        css.append(keyframes(f"stg{i}", sag, sag_fmt))
         layers.append(
             f'<g class="stm" style="animation-name:stm{i}" transform="translate({x:.1f},{y:.1f})">'
-            f'<g class="stm" style="animation-name:stg{i}" transform="{sag_fmt(g)}">'
             f'<g class="stm" style="animation-name:sts{i}">'
             # body and logo roll as one piece: the body's logo-shaped gaps must turn with the logo
             f'<g class="stm" style="animation-name:str{i}" transform="rotate({a:.1f})">'
             f'{sprite(b["body"], "stb")}'
             f'<g fill="{logo_ink(BRAND[name], theme_name)}">{sprite(b["logo"], "stl")}</g>'
-            f'</g></g></g></g>')
+            f'</g></g></g>')
         # name tag over the settled ball; fades in left to right once the pile is still
         label = D["labels"][name]
         lw = len(label) * 0.6 * 11 + 10
