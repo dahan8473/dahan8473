@@ -6,7 +6,7 @@ stack_tank.json holds what that produced: one ASCII sprite per ball (body + logo
 and each ball's track in panel pixels. This script only turns it into CSS
 keyframes, so the build needs no Blender and no network.
 Balls squash and stretch on impact (a damped spring kicked by the sim's contact forces).
-Timeline: drop, hold the settled pile with name tags, trapdoor floor opens and drains, loop.
+Timeline: drop, each ball's name tag appears as it comes to rest, hold, trapdoor floor opens and drains, loop.
 With no animation the settled pile is shown with its names.
 Output: assets/stack-{dark,light}.svg
 """
@@ -27,6 +27,7 @@ FONT_FACE = ("@font-face{font-family:'Plex';"
 MONO = "'Plex',ui-monospace,'SF Mono',Menlo,Consolas,monospace"
 
 D = json.load(open(os.path.join(HERE, "stack_tank.json")))
+BRAND = {lg["slug"]: lg["hex"] for lg in json.load(open(os.path.join(HERE, "logos.json")))}
 W, H = 960, 460
 HOLD = 9.0     # seconds the settled pile stays, names shown
 FS, CW, FPS = D["fs"], D["cw"], D["fps"]
@@ -35,7 +36,7 @@ TOTAL = (END - 1) / FPS + HOLD + 1 / FPS
 
 INK = {
     "dark": dict(body="#3b7dd0", logo="#dbeeff", tank="#4a78b0"),
-    "light": dict(body="#7aa9e0", logo="#0a3069", tank="#57606a"),
+    "light": dict(body="#b4cdea", logo="#0a3069", tank="#57606a"),
 }
 
 
@@ -105,6 +106,26 @@ def with_hold(track):
     return pre + [[SETTLE - 1] + pose, [SETTLE] + pose] + post
 
 
+def logo_ink(hex_, theme):
+    """Brand colour pushed away from the blue ball body: lighter on dark, deeper on light.
+    Black or white marks take the theme's text colour."""
+    r, g, b = (int(hex_[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    spread = max(r, g, b) - min(r, g, b)
+    if spread < 0.12:                                   # black, white, grey marks
+        return "#e6edf3" if theme == "dark" else "#1f2328"
+    import colorsys
+    hue = colorsys.rgb_to_hsv(r, g, b)[0] * 360
+    bluish = 185 <= hue <= 250                           # same family as the ball body
+    if theme == "dark":
+        k = 0.66 if bluish else (0.45 if lum < 0.45 else 0.2)   # mix toward white
+        r, g, b = (c + (1 - c) * k for c in (r, g, b))
+    else:
+        k = 0.66 if lum > 0.55 else (0.55 if bluish else 0.45)   # mix toward black
+        r, g, b = (c * (1 - k) for c in (r, g, b))
+    return "#" + "".join(f"{round(c * 255):02x}" for c in (r, g, b))
+
+
 def squash_matrix(amt, axis_deg):
     """Scale 1-amt along the impact axis and 1+0.6*amt across it, as one symmetric matrix."""
     c, s_ = math.cos(math.radians(axis_deg)), math.sin(math.radians(axis_deg))
@@ -116,6 +137,9 @@ def squash_matrix(amt, axis_deg):
 def build(theme_name):
     fr, ink = FRAME[theme_name], INK[theme_name]
     css, layers, tags = [], [], []
+    # name tags: each one appears the moment its ball comes to rest, all leave before the drain
+    t_o = t_of(SETTLE) - 0.6
+    t_out, t_out2 = t_o / TOTAL * 100, (t_o + 0.3) / TOTAL * 100
     for i, (name, b) in enumerate(D["balls"].items()):
         x, y = settled(b["track"])
         a, = settled(b["rot"])
@@ -140,15 +164,19 @@ def build(theme_name):
             f'<g class="stm" style="animation-name:stg{i}" transform="{sag_fmt(g)}">'
             f'<g class="stm" style="animation-name:sts{i}">'
             f'{sprite(b["body"], "stb")}'
-            f'<g class="stm" style="animation-name:str{i}" transform="rotate({a:.1f})">{sprite(b["logo"], "stl")}</g>'
+            f'<g class="stm" style="animation-name:str{i}" transform="rotate({a:.1f})" fill="{logo_ink(BRAND[name], theme_name)}">'
+            f'{sprite(b["logo"], "stl")}</g>'
             f'</g></g></g>')
         # name tag over the settled ball; fades in left to right once the pile is still
         label = D["labels"][name]
         lw = len(label) * 0.6 * 11 + 10
-        ly = y + D["r_px"] * 0.58
-        lag = -(1 - x / W) * 0.9
+        ly = y + D["r_px"] * 0.86          # below the logo, on the ball's lower edge
+        t_in = t_of(b["rest"]) / TOTAL * 100
+        css.append(f"@keyframes stn{i}{{0%{{opacity:0}}{num(t_in, 2)}%{{opacity:0}}"
+                   f"{num(t_in + 0.12 / TOTAL * 100, 2)}%{{opacity:1}}{num(t_out, 2)}%{{opacity:1}}"
+                   f"{num(t_out2, 2)}%{{opacity:0}}100%{{opacity:0}}}}")
         tags.append(
-            f'<g class="stn" style="animation-delay:{lag:.2f}s">'
+            f'<g class="stn" style="animation-name:stn{i}">'
             f'<rect x="{x - lw / 2:.1f}" y="{ly - 8.5:.1f}" width="{lw:.1f}" height="16" rx="4" '
             f'fill="{fr["bg"]}" fill-opacity=".88" stroke="{fr["border"]}"/>'
             f'<text class="stt" x="{x:.1f}" y="{ly + 3.8:.1f}" text-anchor="middle">{esc(label)}</text></g>')
@@ -168,19 +196,15 @@ def build(theme_name):
              f'<g transform="translate({fx + iw:.1f},{fy:.1f})"><g class="stm" style="animation-name:stdr">'
              f'<text class="stw" x="{-len(leaf) * CW:.1f}" y="{FS / 2:.1f}">{leaf}</text></g></g>')
 
-    t_s, t_o = (SETTLE - 1) / FPS + 1.0, t_of(SETTLE) - 1.5
-    t_in, t_in2 = t_s / TOTAL * 100, (t_s + 0.35) / TOTAL * 100
-    t_out, t_out2 = t_o / TOTAL * 100, (t_o + 0.4) / TOTAL * 100
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">
   <style>
     {FONT_FACE}
     .stk text {{ font-family:{MONO}; font-size:{FS}px; white-space:pre; }}
     .stb {{ fill:{ink['body']}; }}
-    .stl {{ fill:{ink['logo']}; }}
     .stw {{ fill:{ink['tank']}; }}
+    .stl {{ font-weight:{700 if theme_name == "light" else 400}; }}
     .stk .stt {{ font-size:11px; fill:{fr['cmd']}; }}
-    .stn {{ animation:stname {TOTAL:.3f}s linear infinite; }}
-    @keyframes stname{{0%{{opacity:0}}{t_in:.3f}%{{opacity:0}}{t_in2:.3f}%{{opacity:1}}{t_out:.3f}%{{opacity:1}}{t_out2:.3f}%{{opacity:0}}100%{{opacity:0}}}}
+    .stn {{ animation-duration:{TOTAL:.3f}s; animation-timing-function:linear; animation-iteration-count:infinite; }}
     .stm {{ animation-duration:{TOTAL:.3f}s; animation-timing-function:linear; animation-iteration-count:infinite; }}
     {chr(10).join(css)}
   </style>
