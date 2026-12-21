@@ -5,12 +5,14 @@ The scene is simulated and rendered in Blender (studio build github-stack-tank);
 stack_tank.json holds what that produced: one ASCII sprite per ball (body + logo)
 and each ball's track in panel pixels. This script only turns it into CSS
 keyframes, so the build needs no Blender and no network.
-Timeline: drop, hold the settled pile, trapdoor floor opens and drains, loop.
-With no animation the settled pile is shown.
+Balls squash and stretch on impact (a damped spring kicked by the sim's contact forces).
+Timeline: drop, hold the settled pile with name tags, trapdoor floor opens and drains, loop.
+With no animation the settled pile is shown with its names.
 Output: assets/stack-{dark,light}.svg
 """
 import base64
 import json
+import math
 import os
 
 from theme import FRAME, RADIUS
@@ -25,8 +27,8 @@ FONT_FACE = ("@font-face{font-family:'Plex';"
 MONO = "'Plex',ui-monospace,'SF Mono',Menlo,Consolas,monospace"
 
 D = json.load(open(os.path.join(HERE, "stack_tank.json")))
-W, H = 960, 380
-HOLD = 7.0     # seconds the settled pile stays
+W, H = 960, 460
+HOLD = 9.0     # seconds the settled pile stays, names shown
 FS, CW, FPS = D["fs"], D["cw"], D["fps"]
 SETTLE, END = D["settle"], D["end"]
 TOTAL = (END - 1) / FPS + HOLD + 1 / FPS
@@ -47,8 +49,15 @@ def t_of(frame):
     return t + HOLD if frame >= SETTLE else t
 
 
+def num(v, d=1):
+    """Short number: no trailing zeros, no leading zero."""
+    t = f"{v:.{d}f}".rstrip("0").rstrip(".") if d else f"{v:.0f}"
+    t = t.replace("-0.", "-.") if t.startswith("-0.") else (t[1:] if t.startswith("0.") else t)
+    return t if t not in ("", "-") else "0"
+
+
 def pct(frame):
-    return f"{t_of(frame) / TOTAL * 100:.3f}%"
+    return f"{num(t_of(frame) / TOTAL * 100, 2)}%"
 
 
 def sprite(rows, cls):
@@ -64,21 +73,27 @@ def sprite(rows, cls):
     return "".join(out)
 
 
-def keyframes(name, stops, fmt):
-    """stops: [(frame, values...)]; the hold is a flat stretch between SETTLE-1 and SETTLE."""
+FALL = "animation-timing-function:cubic-bezier(.333,0,.667,.333)"   # progress = t^2: free fall from rest
+
+
+def keyframes(name, stops, fmt, first=""):
+    """stops: [(frame, values...)]; the hold is a flat stretch between SETTLE-1 and SETTLE.
+    first: extra declarations for the opening segment (the free-fall easing)."""
     body = []
-    for s in stops:
-        body.append(f"{pct(s[0])}{{transform:{fmt(*s[1:])}}}")
+    for k, s in enumerate(stops):
+        extra = f";{first}" if k == 0 and first else ""
+        body.append(f"{pct(s[0])}{{transform:{fmt(*s[1:])}{extra}}}")
     body.append(f"100%{{transform:{fmt(*stops[-1][1:])}}}")  # restart jumps back instantly
     return f"@keyframes {name}{{{''.join(body)}}}"
 
 
 def settled(track):
-    """Pose at the settle frame (interpolated from the kept keyframes)."""
+    """Values at the settle frame (interpolated from the kept keyframes)."""
+    n = len(track[0])
     for a, b in zip(track, track[1:]):
         if a[0] <= SETTLE - 1 <= b[0]:
             u = (SETTLE - 1 - a[0]) / (b[0] - a[0]) if b[0] != a[0] else 0
-            return [a[k] + u * (b[k] - a[k]) for k in (1, 2, 3)]
+            return [a[k] + u * (b[k] - a[k]) for k in range(1, n)]
     return track[-1][1:]
 
 
@@ -90,21 +105,44 @@ def with_hold(track):
     return pre + [[SETTLE - 1] + pose, [SETTLE] + pose] + post
 
 
+def squash_matrix(amt, axis_deg):
+    """Scale 1-amt along the impact axis and 1+0.6*amt across it, as one symmetric matrix."""
+    c, s_ = math.cos(math.radians(axis_deg)), math.sin(math.radians(axis_deg))
+    sx, sy = 1 - amt, 1 + 0.6 * amt
+    a, d, b = sx * c * c + sy * s_ * s_, sx * s_ * s_ + sy * c * c, (sx - sy) * s_ * c
+    return f"matrix({num(a, 3)},{num(b, 3)},{num(b, 3)},{num(d, 3)},0,0)"
+
+
 def build(theme_name):
     fr, ink = FRAME[theme_name], INK[theme_name]
-    css, layers = [], []
+    css, layers, tags = [], [], []
     for i, (name, b) in enumerate(D["balls"].items()):
-        tr = with_hold(b["track"])
-        x, y, a = settled(b["track"])
-        css.append(keyframes(f"stm{i}", [(p[0], p[1], p[2]) for p in tr],
-                             lambda px, py: f"translate({px:.1f}px,{py:.1f}px)"))
-        css.append(keyframes(f"str{i}", [(p[0], p[3]) for p in tr],
-                             lambda deg: f"rotate({deg:.1f}deg)"))
+        x, y = settled(b["track"])
+        a, = settled(b["rot"])
+        css.append(keyframes(f"stm{i}", with_hold(b["track"]),
+                             lambda px, py: f"translate({num(px)}px,{num(py)}px)", FALL))
+        css.append(keyframes(f"str{i}", with_hold(b["rot"]), lambda deg: f"rotate({num(deg, 0)}deg)"))
+        # jelly: squash along the impact axis, volume roughly kept; flat through the hold
+        sq = b["squash"]
+        sq = ([p for p in sq if p[0] < SETTLE - 1] + [[SETTLE - 1, 0, sq[0][2]], [SETTLE, 0, sq[0][2]]]
+              + [p for p in sq if p[0] > SETTLE])
+        css.append(keyframes(f"sts{i}", sq, squash_matrix))
         layers.append(
             f'<g class="stm" style="animation-name:stm{i}" transform="translate({x:.1f},{y:.1f})">'
+            f'<g class="stm" style="animation-name:sts{i}">'
             f'{sprite(b["body"], "stb")}'
             f'<g class="stm" style="animation-name:str{i}" transform="rotate({a:.1f})">{sprite(b["logo"], "stl")}</g>'
-            f'</g>')
+            f'</g></g>')
+        # name tag over the settled ball; fades in left to right once the pile is still
+        label = D["labels"][name]
+        lw = len(label) * 0.6 * 9 + 8
+        ly = y + D["r_px"] * 0.58
+        lag = -(1 - x / W) * 0.9
+        tags.append(
+            f'<g class="stn" style="animation-delay:{lag:.2f}s">'
+            f'<rect x="{x - lw / 2:.1f}" y="{ly - 7:.1f}" width="{lw:.1f}" height="13" rx="3" '
+            f'fill="{fr["bg"]}" fill-opacity=".88" stroke="{fr["border"]}"/>'
+            f'<text class="stt" x="{x:.1f}" y="{ly + 3:.1f}" text-anchor="middle">{esc(label)}</text></g>')
 
     # tank: two wall columns and a two-leaf trapdoor floor
     fx, fy = D["floor"]
@@ -114,13 +152,16 @@ def build(theme_name):
     walls = wall.format(x=fx - tp - CW) + wall.format(x=fx + iw + tp)
     leaf = "=" * int(iw / 2 / CW)
     door_stops = [(f, a) for f, a in D["doors"]]
-    css.append(keyframes("stdl", door_stops, lambda deg: f"rotate({deg:.1f}deg)"))
-    css.append(keyframes("stdr", door_stops, lambda deg: f"rotate({-deg:.1f}deg)"))
+    css.append(keyframes("stdl", door_stops, lambda deg: f"rotate({num(deg, 0)}deg)"))
+    css.append(keyframes("stdr", door_stops, lambda deg: f"rotate({num(-deg, 0)}deg)"))
     doors = (f'<g transform="translate({fx:.1f},{fy:.1f})"><g class="stm" style="animation-name:stdl">'
              f'<text class="stw" x="0" y="{FS / 2:.1f}">{leaf}</text></g></g>'
              f'<g transform="translate({fx + iw:.1f},{fy:.1f})"><g class="stm" style="animation-name:stdr">'
              f'<text class="stw" x="{-len(leaf) * CW:.1f}" y="{FS / 2:.1f}">{leaf}</text></g></g>')
 
+    t_s, t_o = (SETTLE - 1) / FPS + 1.0, t_of(SETTLE) - 1.5
+    t_in, t_in2 = t_s / TOTAL * 100, (t_s + 0.35) / TOTAL * 100
+    t_out, t_out2 = t_o / TOTAL * 100, (t_o + 0.4) / TOTAL * 100
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">
   <style>
     {FONT_FACE}
@@ -128,6 +169,9 @@ def build(theme_name):
     .stb {{ fill:{ink['body']}; }}
     .stl {{ fill:{ink['logo']}; }}
     .stw {{ fill:{ink['tank']}; }}
+    .stk .stt {{ font-size:9px; fill:{fr['cmd']}; }}
+    .stn {{ animation:stname {TOTAL:.3f}s linear infinite; }}
+    @keyframes stname{{0%{{opacity:0}}{t_in:.3f}%{{opacity:0}}{t_in2:.3f}%{{opacity:1}}{t_out:.3f}%{{opacity:1}}{t_out2:.3f}%{{opacity:0}}100%{{opacity:0}}}}
     .stm {{ animation-duration:{TOTAL:.3f}s; animation-timing-function:linear; animation-iteration-count:infinite; }}
     {chr(10).join(css)}
   </style>
@@ -137,6 +181,7 @@ def build(theme_name):
   {walls}
   {doors}
   {chr(10).join(layers)}
+  {chr(10).join(tags)}
   </g>
 </svg>
 """
