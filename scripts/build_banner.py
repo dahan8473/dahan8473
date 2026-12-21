@@ -247,7 +247,6 @@ def banner(theme_name):
   <text class="menu" x="150" y="62">PROJECTS</text>
   <text class="menu" x="300" y="62">STACK</text>
   <text class="menu" x="400" y="62">COMMITS</text>
-  <text class="menu" x="530" y="62">WALL</text>
   <text class="menu" x="924" y="62" text-anchor="end" xml:space="preserve">MEM TEST: 640K OK</text>
 
   {p_lines}

@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
 """Compose the whole profile into ONE svg per theme (assets/profile-{d,l}.svg).
 
-Nests the already-built panels (banner, section headers, stack, snake) as inner
-<svg> at stacked y-offsets, and renders the work list + wall log as native SVG
-text so nothing breaks the frame. Everything is one <img> tag in the README;
-clickable links live in a compact markdown row below it.
+Each section is one card: a terminal title bar inside the same frame as its panel
+(banner, projects, stack, snake), stacked top to bottom. Everything is one <img>
+tag in the README; clickable links live in a compact markdown row below it.
 
-Run after build_banner / build_headers / build_stack / build_snake.
+Run after build_banner / build_work / build_stack / build_snake.
 """
 import base64
-import json
 import os
 import re
 
-from theme import FRAME, RADIUS
+from theme import DOTS, FRAME, RADIUS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "..", "assets")
@@ -46,51 +44,51 @@ def nest(name, y):
     return f'<svg x="0" y="{y:.1f}" width="{WIDTH}" height="{h:.1f}" viewBox="0 0 {W:g} {H:g}">{inner}</svg>', h
 
 
-def wall_svg(theme, y):
+BAR = 40
+
+
+def card(theme, key, cmd, right, panel, y):
+    """One card: the terminal title bar sits inside the frame, the panel fills the rest.
+    The panel's own frame border is dropped so there is a single outline."""
     t = FRAME[theme]
-    entries = json.load(open(os.path.join(HERE, "wall.json")))[-8:]
-    prompt_col = t["accent"]
-    at_col = "#e6edf3" if theme == "dark" else "#1f2328"
-    msg_col = "#9aa7b4" if theme == "dark" else "#57606a"
-    lh = 22
-    lines = [f'<text x="10" y="20" font-size="14" fill="{prompt_col}">$ cat /var/log/wall</text>']
-    for i, e in enumerate(entries):
-        ry = 20 + (i + 1) * lh
-        lines.append(
-            f'<text x="26" y="{ry}" font-size="14">'
-            f'<tspan fill="{at_col}">@{esc(e["user"])}</tspan>'
-            f'<tspan fill="{msg_col}">: {esc(e["msg"])}  ({esc(e["date"])})</tspan></text>'
-        )
-    h = 20 + (len(entries) + 1) * lh
-    body = f'<g transform="translate(0,{y:.1f})" font-family="{MONO}">' + "".join(lines) + "</g>"
-    return body, h
+    inner, W, H = piece(panel)
+    inner = re.sub(r'(<rect x="1" y="1" width="[\d.]+" height="[\d.]+" rx="\d+" fill="[^"]+") stroke="[^"]+"',
+                   r"\1", inner)
+    inner = re.sub(r'<rect x="1" y="1" width="[\d.]+" height="[\d.]+" rx="\d+" fill="none" stroke="[^"]+"/>', "", inner)
+    ph = WIDTH * H / W
+    h = BAR + ph
+    dots = "".join(f'<circle cx="{22 + i * 18}" cy="{BAR / 2}" r="6" fill="{c}"/>' for i, c in enumerate(DOTS))
+    ty = BAR / 2 + 15 * 0.35
+    svg = f"""<svg x="0" y="{y:.1f}" width="{WIDTH}" height="{h:.1f}" viewBox="0 0 {WIDTH} {h:.1f}">
+  <defs><clipPath id="card-{key}"><rect x="1" y="1" width="{WIDTH - 2}" height="{h - 2:.1f}" rx="{RADIUS}"/></clipPath></defs>
+  <g clip-path="url(#card-{key})">
+    <rect x="0" y="0" width="{WIDTH}" height="{h:.1f}" fill="{t['bg']}"/>
+    <svg x="0" y="{BAR}" width="{WIDTH}" height="{ph:.1f}" viewBox="0 0 {W:g} {H:g}">{inner}</svg>
+    <rect x="0" y="0" width="{WIDTH}" height="{BAR}" fill="{t['bar']}"/>
+    <line x1="0" y1="{BAR}" x2="{WIDTH}" y2="{BAR}" stroke="{t['border']}"/>
+  </g>
+  {dots}
+  <line x1="90" y1="9" x2="90" y2="{BAR - 9}" stroke="{t['border']}"/>
+  <text x="106" y="{ty:.1f}" font-family="{MONO}" font-size="15"><tspan fill="{t['user']}" font-weight="700">david@tethos</tspan><tspan fill="{t['dim']}"> ~ % </tspan><tspan fill="{t['cmd']}">{esc(cmd)}</tspan></text>
+  <text x="{WIDTH - 22}" y="{ty:.1f}" font-family="{MONO}" font-size="15" text-anchor="end" fill="{t['dim']}">{esc(right)}</text>
+  <rect x="1" y="1" width="{WIDTH - 2}" height="{h - 2:.1f}" rx="{RADIUS}" fill="none" stroke="{t['border']}"/>
+</svg>"""
+    return svg, h
 
 
 def compose(theme):
-    t = FRAME[theme]
     parts, y = [], 0
 
-    def add_panel(name):
+    def add(svg_h):
         nonlocal y
-        svg, h = nest(name, y)
+        svg, h = svg_h
         parts.append(svg)
         y += h + GAP
 
-    def add_native(fn):
-        nonlocal y
-        svg, h = fn(theme, y)
-        parts.append(svg)
-        y += h + GAP
-
-    add_panel(f"hdr/intro-{theme}.svg")
-    add_panel(f"banner-{theme}.svg")
-    add_panel(f"work-{theme}.svg")       # one card: title bar + project table
-    add_panel(f"hdr/stack-{theme}.svg")
-    add_panel(f"stack-{theme}.svg")
-    add_panel(f"hdr/commits-{theme}.svg")
-    add_panel(f"snake-{theme}.svg")
-    add_panel(f"hdr/wall-{theme}.svg")
-    add_native(wall_svg)
+    add(card(theme, "intro", "whoami", "who i am", f"banner-{theme}.svg", y))
+    add(nest(f"work-{theme}.svg", y))      # already a card: title bar + project table
+    add(card(theme, "stack", "cat stack", "what i build with", f"stack-{theme}.svg", y))
+    add(card(theme, "commits", "git log", "davids commits this year", f"snake-{theme}.svg", y))
     total_h = y - GAP + 6
 
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {total_h:.0f}" width="{WIDTH}">
