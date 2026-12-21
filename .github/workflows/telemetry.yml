@@ -31,6 +31,7 @@ jobs:
           python scripts/build_stack.py
           python scripts/build_work.py
           python scripts/build_snake.py
+          python scripts/build_wall.py
           python scripts/build_profile.py
       - name: commit if changed
         run: |

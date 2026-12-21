@@ -2,10 +2,10 @@
 """Compose the whole profile into ONE svg per theme (assets/profile-{d,l}.svg).
 
 Each section is one card: a terminal title bar inside the same frame as its panel
-(banner, projects, stack, snake), stacked top to bottom. Everything is one <img>
+(banner, projects, stack, snake, wall), stacked top to bottom. Everything is one <img>
 tag in the README; clickable links live in a compact markdown row below it.
 
-Run after build_banner / build_work / build_stack / build_snake.
+Run after build_banner / build_work / build_stack / build_snake / build_wall.
 """
 import base64
 import os
@@ -89,6 +89,7 @@ def compose(theme):
     add(nest(f"work-{theme}.svg", y))      # already a card: title bar + project table
     add(card(theme, "stack", "cat stack", "what i build with", f"stack-{theme}.svg", y))
     add(card(theme, "commits", "git log", "davids commits this year", f"snake-{theme}.svg", y))
+    add(card(theme, "wall", "wall", "leave a message", f"wall-{theme}.svg", y))
     total_h = y - GAP + 6
 
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {total_h:.0f}" width="{WIDTH}">
