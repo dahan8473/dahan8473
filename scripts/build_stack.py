@@ -127,22 +127,31 @@ def build(theme_name):
         sq = ([p for p in sq if p[0] < SETTLE - 1] + [[SETTLE - 1, 0, sq[0][2]], [SETTLE, 0, sq[0][2]]]
               + [p for p in sq if p[0] > SETTLE])
         css.append(keyframes(f"sts{i}", sq, squash_matrix))
+        # resting sag under the balls above, pivoting on the contact at the bottom;
+        # it springs back (stretch, then settle) when the trapdoor drops the pile
+        g, R = b["sag"], D["r_px"]
+        S0 = SETTLE - 1
+        sag = [(0, 0), (S0 - 30, 0), (S0, g), (S0 + 1, g), (S0 + 4, -0.4 * g), (S0 + 7, 0.15 * g),
+               (S0 + 11, 0), (END - 1, 0)]
+        sag_fmt = lambda a: f"matrix({num(1 + 0.6 * a, 3)},0,0,{num(1 - a, 3)},0,{num(R * a)})"
+        css.append(keyframes(f"stg{i}", sag, sag_fmt))
         layers.append(
             f'<g class="stm" style="animation-name:stm{i}" transform="translate({x:.1f},{y:.1f})">'
+            f'<g class="stm" style="animation-name:stg{i}" transform="{sag_fmt(g)}">'
             f'<g class="stm" style="animation-name:sts{i}">'
             f'{sprite(b["body"], "stb")}'
             f'<g class="stm" style="animation-name:str{i}" transform="rotate({a:.1f})">{sprite(b["logo"], "stl")}</g>'
-            f'</g></g>')
+            f'</g></g></g>')
         # name tag over the settled ball; fades in left to right once the pile is still
         label = D["labels"][name]
-        lw = len(label) * 0.6 * 9 + 8
+        lw = len(label) * 0.6 * 11 + 10
         ly = y + D["r_px"] * 0.58
         lag = -(1 - x / W) * 0.9
         tags.append(
             f'<g class="stn" style="animation-delay:{lag:.2f}s">'
-            f'<rect x="{x - lw / 2:.1f}" y="{ly - 7:.1f}" width="{lw:.1f}" height="13" rx="3" '
+            f'<rect x="{x - lw / 2:.1f}" y="{ly - 8.5:.1f}" width="{lw:.1f}" height="16" rx="4" '
             f'fill="{fr["bg"]}" fill-opacity=".88" stroke="{fr["border"]}"/>'
-            f'<text class="stt" x="{x:.1f}" y="{ly + 3:.1f}" text-anchor="middle">{esc(label)}</text></g>')
+            f'<text class="stt" x="{x:.1f}" y="{ly + 3.8:.1f}" text-anchor="middle">{esc(label)}</text></g>')
 
     # tank: two wall columns and a two-leaf trapdoor floor
     fx, fy = D["floor"]
@@ -169,7 +178,7 @@ def build(theme_name):
     .stb {{ fill:{ink['body']}; }}
     .stl {{ fill:{ink['logo']}; }}
     .stw {{ fill:{ink['tank']}; }}
-    .stk .stt {{ font-size:9px; fill:{fr['cmd']}; }}
+    .stk .stt {{ font-size:11px; fill:{fr['cmd']}; }}
     .stn {{ animation:stname {TOTAL:.3f}s linear infinite; }}
     @keyframes stname{{0%{{opacity:0}}{t_in:.3f}%{{opacity:0}}{t_in2:.3f}%{{opacity:1}}{t_out:.3f}%{{opacity:1}}{t_out2:.3f}%{{opacity:0}}100%{{opacity:0}}}}
     .stm {{ animation-duration:{TOTAL:.3f}s; animation-timing-function:linear; animation-iteration-count:infinite; }}
