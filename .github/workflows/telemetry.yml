@@ -30,6 +30,7 @@ jobs:
           python scripts/build_banner.py
           python scripts/build_headers.py
           python scripts/build_stack.py
+          python scripts/build_work.py
           python scripts/build_snake.py
           python scripts/build_profile.py
       - name: commit if changed

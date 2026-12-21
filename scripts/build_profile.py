@@ -27,19 +27,6 @@ MONO = "'Plex',ui-monospace,'SF Mono',Menlo,Consolas,monospace"
 GAP = 14          # vertical gap between panels
 WIDTH = 960
 
-# (name, short desc + stack, right-aligned blue tag)
-PROJECTS = [
-    ("tethos.ca", "org platform, solo-built · Next.js · Supabase · FastAPI", "canadian npo"),
-    ("tsi brain", "rag engine with cited answers · pgvector · fastapi", "private"),
-    ("bumbot", "auto-applies to jobs for you · Playwright · llm", "working"),
-    ("biopilot", "drone footage to crop-health maps · deck.gl", "2nd telus hackathon"),
-    ("snake-and-commits", "contribution graph as a game of snake · svg", "open source"),
-    ("kunlun", "chinese-myth fashion brand · Next.js", "in progress"),
-    ("deja-view", "pinterest board to 3d room objects · three.js", "hackathon"),
-    ("clawdash", "mission control for a 24/7 ai agent · Next.js", "inactive"),
-]
-
-
 def esc(s):
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
@@ -57,29 +44,6 @@ def nest(name, y):
     inner, W, H = piece(name)
     h = WIDTH * H / W
     return f'<svg x="0" y="{y:.1f}" width="{WIDTH}" height="{h:.1f}" viewBox="0 0 {W:g} {H:g}">{inner}</svg>', h
-
-
-def worklist_svg(theme, y):
-    t = FRAME[theme]
-    name_col = "#e6edf3" if theme == "dark" else "#1f2328"
-    desc_col = "#9aa7b4" if theme == "dark" else "#57606a"
-    row_h = 25
-    rows = []
-    for i, (nm, desc, tag) in enumerate(PROJECTS):
-        ry = 20 + i * row_h
-        rows.append(
-            f'<text x="10" y="{ry}" font-size="14.5">'
-            f'<tspan fill="{name_col}" font-weight="700">{esc(nm)}</tspan>'
-            f'<tspan fill="{desc_col}">  {esc(desc)}</tspan></text>'
-        )
-        if tag:  # blue status, right-aligned to the panel edge
-            rows.append(
-                f'<text x="{WIDTH - 22}" y="{ry}" font-size="14.5" text-anchor="end" '
-                f'fill="{t["accent"]}">{esc(tag)}</text>'
-            )
-    h = 20 + len(PROJECTS) * row_h
-    body = f'<g transform="translate(0,{y:.1f})" font-family="{MONO}">' + "".join(rows) + "</g>"
-    return body, h
 
 
 def wall_svg(theme, y):
@@ -120,8 +84,7 @@ def compose(theme):
 
     add_panel(f"hdr/intro-{theme}.svg")
     add_panel(f"banner-{theme}.svg")
-    add_panel(f"hdr/work-{theme}.svg")
-    add_native(worklist_svg)
+    add_panel(f"work-{theme}.svg")       # one card: title bar + project table
     add_panel(f"hdr/stack-{theme}.svg")
     add_panel(f"stack-{theme}.svg")
     add_panel(f"hdr/commits-{theme}.svg")
